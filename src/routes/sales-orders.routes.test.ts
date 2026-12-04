@@ -1021,6 +1021,27 @@ describe('POST /sales-orders/delivery-routes/dispatch (salir a ruta)', () => {
 });
 
 
+describe('PUT /sales-orders/delivery-routes/{id}/location (ubicar en el mapa)', () => {
+  it('guarda el pin del pedido de la tienda', async () => {
+    db.on(/SET entrega_latitud/, { rows: [], rowCount: 1 });
+    const res = await send(buildApp(), '/sales-orders/delivery-routes/7/location', 'PUT', { ubicacion: { lat: 4.8136, lng: -75.6961 } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: { ubicacion: { lat: 4.8136, lng: -75.6961 } } });
+    expect(db.find(/SET entrega_latitud/)!.params).toEqual([ID_OWN_PROJECT, expect.anything(), 4.8136, -75.6961, '7']);
+  });
+
+  it('con null quita el pin; si el pedido no está en ruta responde 404', async () => {
+    db.on(/SET entrega_latitud/, { rows: [], rowCount: 0 });
+    const res = await send(buildApp(), '/sales-orders/delivery-routes/7/location', 'PUT', { ubicacion: null });
+    expect(res.status).toBe(404);
+    expect(db.find(/SET entrega_latitud/)!.params.slice(2, 4)).toEqual([null, null]);
+  });
+
+  it('coordenadas fuera de rango responden 400', async () => {
+    expect((await send(buildApp(), '/sales-orders/delivery-routes/7/location', 'PUT', { ubicacion: { lat: 200, lng: 0 } })).status).toBe(400);
+  });
+});
+
 describe('pedido manual: medio de pago de la tienda y dropshipper (2026-11-21)', () => {
   const NEQUI = { tipo: 'billetera', nombre: 'Nequi', datos: '3001234567', contra_entrega: true, anticipado: true };
   const EFECTIVO = { tipo: 'efectivo', nombre: 'Efectivo', datos: '', contra_entrega: true, anticipado: false };
