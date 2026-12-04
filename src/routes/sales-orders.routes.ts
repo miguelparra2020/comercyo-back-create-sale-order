@@ -7,7 +7,7 @@ import type { AuthVariables } from '../middlewares/auth.middleware';
 import type { OwnProjectVariables } from '../middlewares/require-own-project.middleware';
 import * as service from '../services/sales-orders.service';
 import { createQuickSale } from '../services/quick-sale.service';
-import { despacharRuta, getDeliveryRoutes, MAX_PARADAS } from '../services/delivery-routes.service';
+import { despacharRuta, getDeliveryRoutes, MAX_PARADAS, ubicarEntrega } from '../services/delivery-routes.service';
 import { getHistorialVenta } from '../services/historial.service';
 import {
   ESTADOS,
@@ -477,6 +477,44 @@ export const registerSalesOrdersRoutes = (apiV1: any) => {
     try {
       const despachados = await despacharRuta(getUsersDb(), scopeOf(c), parsed.data.ids);
       return c.json({ success: true as const, data: { despachados } }, 200);
+    } catch (err) {
+      return respondError(c, err);
+    }
+  });
+
+  // 2026-12-04: poner el pin de la entrega a mano (pedidos sin ubicación).
+  const UbicacionBody = z.object({
+    ubicacion: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable(),
+  });
+  const locateRoute = createRoute({
+    ...common,
+    method: 'put',
+    path: '/sales-orders/delivery-routes/{id}/location',
+    summary: 'Ubicar la entrega de un pedido en el mapa (o quitar el pin con null)',
+    description: 'Solo pedidos de la tienda Listo para despachar o En camino. En la ruta este pin reemplaza al del marketplace.',
+    request: {
+      params: z.object({ id: z.string().regex(/^\d{1,18}$/) }),
+      body: { required: true, ...json(UbicacionBody) },
+    },
+    responses: {
+      200: { description: 'Pin guardado', ...json(z.object({ success: z.literal(true), data: z.object({ ubicacion: Coords }) })) },
+      400: errorResponses[400],
+      401: errorResponses[401],
+      404: errorResponses[404],
+    },
+  });
+  apiV1.openapi(locateRoute, async (c: Ctx) => {
+    const id = c.req.param('id');
+    const parsed = UbicacionBody.safeParse(await c.req.json().catch(() => null));
+    if (!/^\d{1,18}$/.test(id) || !parsed.success) {
+      return c.json({ success: false, error: 'Bad Request', code: 'PV_UBICACION_INVALIDA', message: 'Ubicación no válida' }, 400);
+    }
+    try {
+      const ok = await ubicarEntrega(getUsersDb(), scopeOf(c), id, parsed.data.ubicacion);
+      if (!ok) {
+        return c.json({ success: false, error: 'Not Found', code: 'PV_PEDIDO_NO_EN_RUTA', message: 'El pedido no está para despachar ni en camino' }, 404);
+      }
+      return c.json({ success: true as const, data: { ubicacion: parsed.data.ubicacion } }, 200);
     } catch (err) {
       return respondError(c, err);
     }

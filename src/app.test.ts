@@ -38,6 +38,7 @@ const SALES_ORDER_PATHS = [
   '/sales-orders/delivery-routes',
   '/sales-orders/options',
   '/sales-orders/delivery-routes/dispatch',
+  '/sales-orders/delivery-routes/{id}/location',
   '/sales-orders/{id}/history',
   '/sales-orders',
   '/sales-orders/{id}',

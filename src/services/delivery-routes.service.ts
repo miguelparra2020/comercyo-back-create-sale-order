@@ -44,7 +44,8 @@ export const getDeliveryRoutes = async (db: Db, idTienda: number): Promise<Rutas
               coalesce(mo.telefono, c.telefono) AS telefono,
               coalesce(mo.direccion, c.direccion) AS direccion,
               mo.detalle_direccion, ci.city_name AS ciudad,
-              mo.latitud, mo.longitud, so.total, so.fecha_entrega,
+              coalesce(so.entrega_latitud, mo.latitud) AS latitud,
+              coalesce(so.entrega_longitud, mo.longitud) AS longitud, so.total, so.fecha_entrega,
               coalesce(mo.condicion_pago, so.condicion_pago) AS condicion_pago, so.estado::text AS estado
          FROM sales_orders so
          JOIN customers c ON c.id_customer = so.id_customer
@@ -76,6 +77,24 @@ export const getDeliveryRoutes = async (db: Db, idTienda: number): Promise<Rutas
       estado: r.estado === 'En camino' ? 'En camino' : 'Listo para despachar',
     })),
   };
+};
+
+// Ubicar la entrega en el mapa (2026-12-04): la tienda pone (o quita, con
+// null) el pin del pedido antes de salir. Solo pedidos de la tienda que
+// están Listo para despachar o En camino. Devuelve si lo encontró.
+export const ubicarEntrega = async (
+  db: Db,
+  scope: { id_own_project: number; id_user: number },
+  idPedido: string,
+  ubicacion: { lat: number; lng: number } | null
+): Promise<boolean> => {
+  const { rowCount } = await db.query(
+    `UPDATE sales_orders SET entrega_latitud = $3, entrega_longitud = $4, updated_by_user_id = $2
+      WHERE id_own_project = $1::bigint AND id_sales_order = $5::bigint
+        AND estado IN ('Listo para despachar', 'En camino') AND deleted_at IS NULL`,
+    [scope.id_own_project, scope.id_user, ubicacion?.lat ?? null, ubicacion?.lng ?? null, idPedido]
+  );
+  return (rowCount ?? 0) > 0;
 };
 
 // Salir a ruta: los escogidos que siguen Listo para despachar pasan a En camino
