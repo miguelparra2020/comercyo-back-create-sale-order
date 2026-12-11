@@ -361,10 +361,9 @@ describe('sales orders against the real database (rolled back)', () => {
     expect(shipped.status).toBe(200);
     expect(shipped.body.data).toMatchObject({ estado: 'En camino', entregado_en: null });
 
-    // En camino ya no se edita.
+    // En camino todavía se edita (2026-12-11: mientras no se haya entregado).
     const edit = await call(a, `/sales-orders/${id}`, 'PUT', pedido());
-    expect(edit.status).toBe(409);
-    expect(edit.body.code).toBe('PV_PEDIDO_NO_EDITABLE');
+    expect(edit.status).toBe(200);
 
     const delivered = await accion(id, 'deliver');
     expect(delivered.status).toBe(200);
@@ -680,15 +679,15 @@ describe('sales orders against the real database (rolled back)', () => {
       });
     });
 
-    it("editar ajustes en 'En camino' -> 409 PV_PEDIDO_NO_EDITABLE", async () => {
+    it("editar ajustes en 'En camino' se puede (el domicilio, por ejemplo)", async () => {
       const { id_sales_order: id } = await crear();
       await accion(id, 'prepare');
       await accion(id, 'ship');
 
       // Solo cambia un ajuste: misma cabecera y mismas líneas.
       const res = await call(a, `/sales-orders/${id}`, 'PUT', pedido({ costo_envio: 3000 }));
-      expect(res.status).toBe(409);
-      expect(res.body.code).toBe('PV_PEDIDO_NO_EDITABLE');
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ costo_envio: '3000.00' });
       expect((await call(a, `/sales-orders/${id}`)).body.data.costo_envio).toBe('0.00');
     });
 
