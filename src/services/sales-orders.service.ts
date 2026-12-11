@@ -603,7 +603,7 @@ export const cambiarPagoPedido = (
   }).then(() => getSalesOrder(db, id, scope.id_own_project));
 
 // Header update -> drop all lines -> insert the new ones. The DB rejects each
-// step outside 'Pendiente'/'En preparación' (PV_PEDIDO_NO_EDITABLE), which
+// step once the order is Entregado or Cancelado (PV_PEDIDO_NO_EDITABLE), which
 // rolls the whole thing back. Editing never changes the state.
 // Adjustments left out of the body (undefined) are not in the SET, so they
 // keep their current value.

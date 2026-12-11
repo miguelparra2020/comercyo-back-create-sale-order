@@ -277,11 +277,11 @@ export const registerSalesOrdersRoutes = (apiV1: any) => {
     ...common,
     method: 'put',
     path: '/sales-orders/{id}',
-    summary: 'Reemplazar cabecera y líneas (solo en Pendiente o En preparación)',
+    summary: 'Reemplazar cabecera y líneas (hasta En camino; no en Entregado ni Cancelado)',
     description:
       AJUSTES_DESCRIPTION +
-      '\n\nPUT: un ajuste que no venga conserva el valor actual del pedido. Cambiar un ajuste fuera de ' +
-      "'Pendiente'/'En preparación' -> 409 PV_PEDIDO_NO_EDITABLE.",
+      '\n\nPUT: un ajuste que no venga conserva el valor actual del pedido. Editar un pedido ' +
+      "Entregado o Cancelado -> 409 PV_PEDIDO_NO_EDITABLE (se edita hasta En camino).",
     request: { params: IdParamSchema, body: { ...json(UpdateOrderBodySchema), required: true } },
     responses: {
       200: { description: 'Pedido actualizado', ...json(SalesOrderResponseSchema) },
