@@ -47,6 +47,8 @@ export type SalesOrderLineDto = {
   subtotal: string;
   // Product cost when the line was added (DB snapshot of productos.precio_costo).
   costo_unitario: string;
+  // Foto principal del producto; null si no tiene o es un servicio.
+  foto_url: string | null;
 };
 
 // Estado de cobro de la factura: lo calcula v_sales_invoices con la fecha de
@@ -229,7 +231,9 @@ const LINE_COLUMNS = `
   cantidad,
   precio_unitario::text AS precio_unitario,
   subtotal::text AS subtotal,
-  costo_unitario::text AS costo_unitario
+  costo_unitario::text AS costo_unitario,
+  -- Foto principal del producto (función de la BD, migración 20261213080000_foto_producto).
+  foto_producto(id_product) AS foto_url
 `;
 
 // numero is 'PED-' + a zero-padded counter that grows past 4 digits
@@ -267,6 +271,7 @@ export const toLineDto = (row: any): SalesOrderLineDto => ({
   precio_unitario: String(row.precio_unitario),
   subtotal: String(row.subtotal),
   costo_unitario: String(row.costo_unitario),
+  foto_url: row.foto_url ?? null,
 });
 
 // factura_* come from the LEFT JOIN in SELECT_ORDER_FROM_VIEW; absent or null -> no invoice.

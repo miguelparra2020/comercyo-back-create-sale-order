@@ -54,6 +54,7 @@ const LineaResponseSchema = z
       description: 'Solo lectura: costo del producto cuando se agregó la línea (la BD lo toma de productos.precio_costo; no cambia si después cambia el costo).',
     }),
     subtotal: z.string().openapi({ example: '36000.00' }),
+    foto_url: z.string().nullable().openapi({ example: 'https://pub.r2.dev/imagesproducts/abc.jpg', description: 'Foto principal del producto (null si no tiene o es un servicio)' }),
   })
   .openapi('SalesOrderLine');
 
