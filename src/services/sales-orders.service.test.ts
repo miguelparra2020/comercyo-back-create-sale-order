@@ -117,6 +117,7 @@ describe('toOrderDto', () => {
           precio_unitario: '18000.00',
           subtotal: '36000.00',
           costo_unitario: '12000.00',
+          foto_url: null,
         },
       ],
     });
@@ -164,5 +165,6 @@ describe('líneas de servicio (tarea 12)', () => {
     expect(
       toLineDto({ id_sales_order_line: '9', id_product: null, id_service: '42', producto_nombre: 'Corte', referencia: 'SERV-42', cantidad: 1, precio_unitario: '25000.00', subtotal: '25000.00', costo_unitario: '0.00' })
     ).toMatchObject({ id_product: null, id_service: '42', producto_nombre: 'Corte', costo_unitario: '0.00' });
+    expect(toLineDto({ id_sales_order_line: '1', id_product: '5', producto_nombre: 'Cable', referencia: 'C', cantidad: 1, precio_unitario: '1', subtotal: '1', costo_unitario: '0', foto_url: 'https://pub.r2.dev/a.jpg' }).foto_url).toBe('https://pub.r2.dev/a.jpg');
   });
 });
