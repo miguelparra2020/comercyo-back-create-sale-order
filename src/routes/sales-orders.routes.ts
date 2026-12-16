@@ -8,6 +8,7 @@ import type { OwnProjectVariables } from '../middlewares/require-own-project.mid
 import * as service from '../services/sales-orders.service';
 import { createQuickSale } from '../services/quick-sale.service';
 import { despacharRuta, getDeliveryRoutes, MAX_PARADAS, ubicarEntrega } from '../services/delivery-routes.service';
+import { resolverLink } from '../utils/ubicacion-link';
 import { getHistorialVenta } from '../services/historial.service';
 import {
   ESTADOS,
@@ -481,6 +482,34 @@ export const registerSalesOrdersRoutes = (apiV1: any) => {
     } catch (err) {
       return respondError(c, err);
     }
+  });
+
+  // 2026-12-16 (Miguel): sacar el punto del link de ubicación que manda el cliente (también
+  // links cortos maps.app.goo.gl, que el navegador no puede seguir).
+  const LinkBody = z.object({ url: z.string().min(3).max(2000) });
+  const resolveLinkRoute = createRoute({
+    ...common,
+    method: 'post',
+    path: '/sales-orders/delivery-routes/resolve-link',
+    summary: 'Coordenadas de un link de ubicación (Google Maps, WhatsApp, Apple Maps)',
+    request: { body: { required: true, ...json(LinkBody) } },
+    responses: {
+      200: { description: 'Punto encontrado', ...json(z.object({ success: z.literal(true), data: z.object({ ubicacion: Coords }) })) },
+      400: errorResponses[400],
+      401: errorResponses[401],
+      404: errorResponses[404],
+    },
+  });
+  apiV1.openapi(resolveLinkRoute, async (c: Ctx) => {
+    const parsed = LinkBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ success: false, error: 'Bad Request', code: 'PV_LINK_INVALIDO', message: 'Pega el link de la ubicación' }, 400);
+    }
+    const ubicacion = await resolverLink(parsed.data.url).catch(() => null);
+    if (!ubicacion) {
+      return c.json({ success: false, error: 'Not Found', code: 'PV_LINK_SIN_PUNTO', message: 'Ese link no trae un punto en el mapa. Pide que te compartan la ubicación o busca la dirección.' }, 404);
+    }
+    return c.json({ success: true as const, data: { ubicacion } }, 200);
   });
 
   // 2026-12-04: poner el pin de la entrega a mano (pedidos sin ubicación).
