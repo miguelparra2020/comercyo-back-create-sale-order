@@ -1128,3 +1128,13 @@ describe('pedido manual: medio de pago de la tienda y dropshipper (2026-11-21)',
     expect((await otra.json()).code).toBe('DR_PEDIDO_NO_ES_DEL_PROVEEDOR');
   });
 });
+
+describe('POST /sales-orders/delivery-routes/resolve-link (2026-12-16)', () => {
+  it('saca el punto de un link de Google Maps; 404 si no trae', async () => {
+    const ok = await send(buildApp(), '/sales-orders/delivery-routes/resolve-link', 'POST', { url: 'https://maps.google.com/?q=4.8133,-75.6961' });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).data.ubicacion).toEqual({ lat: 4.8133, lng: -75.6961 });
+    const no = await send(buildApp(), '/sales-orders/delivery-routes/resolve-link', 'POST', { url: 'https://evil.com/x' });
+    expect(no.status).toBe(404);
+  });
+});
