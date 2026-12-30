@@ -7,7 +7,7 @@ import type { AuthVariables } from '../middlewares/auth.middleware';
 import type { OwnProjectVariables } from '../middlewares/require-own-project.middleware';
 import * as service from '../services/sales-orders.service';
 import { createQuickSale } from '../services/quick-sale.service';
-import { despacharRuta, getDeliveryRoutes, MAX_PARADAS, ubicarEntrega } from '../services/delivery-routes.service';
+import { cerrarParadaExtra, crearParadaExtra, despacharRuta, getDeliveryRoutes, MAX_PARADAS, ubicarEntrega, ubicarParadaExtra } from '../services/delivery-routes.service';
 import { resolverLink } from '../utils/ubicacion-link';
 import { getHistorialVenta } from '../services/historial.service';
 import {
@@ -396,6 +396,9 @@ export const registerSalesOrdersRoutes = (apiV1: any) => {
                   condicion_pago: z.enum(['anticipado', 'contra_entrega']).nullable(),
                   fecha_entrega: z.string().nullable(),
                   estado: z.enum(['Listo para despachar', 'En camino']),
+                  tipo: z.enum(['pedido', 'extra']),
+                  concepto: z.string().optional(),
+                  notas: z.string().nullable().optional(),
                 })
               ),
             }),
@@ -545,6 +548,85 @@ export const registerSalesOrdersRoutes = (apiV1: any) => {
         return c.json({ success: false, error: 'Not Found', code: 'PV_PEDIDO_NO_EN_RUTA', message: 'El pedido no está para despachar ni en camino' }, 404);
       }
       return c.json({ success: true as const, data: { ubicacion: parsed.data.ubicacion } }, 200);
+    } catch (err) {
+      return respondError(c, err);
+    }
+  });
+
+  // 2026-12-30 (Miguel): paradas extra en la ruta (garantías, documentos…), sin pedido.
+  const ExtraBody = z.object({
+    concepto: z.string().trim().min(2, 'Escribe qué es (ej.: Garantía)').max(60),
+    nombre: z.string().trim().min(2, 'Escribe a quién').max(80),
+    telefono: z.string().trim().max(20).nullish(),
+    direccion: z.string().trim().min(3, 'Escribe la dirección').max(160),
+    detalle_direccion: z.string().trim().max(120).nullish(),
+    ubicacion: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullish(),
+    fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha no válida'),
+    notas: z.string().trim().max(300).nullish(),
+  });
+  const ExtraParams = z.object({ id: z.string().regex(/^\d{1,18}$/) });
+  const okExtra = (data: z.ZodTypeAny) => ({ 200: { description: 'OK', ...json(z.object({ success: z.literal(true), data })) }, 400: errorResponses[400], 401: errorResponses[401], 404: errorResponses[404] });
+  const noExtra = (c: Ctx) => c.json({ success: false, error: 'Not Found', code: 'PV_PARADA_NO_ENCONTRADA', message: 'Esa parada ya no está pendiente' }, 404);
+
+  const createExtraRoute = createRoute({
+    ...common,
+    method: 'post',
+    path: '/sales-orders/delivery-routes/extras',
+    summary: 'Agregar a la ruta una parada que no es un pedido (garantía, documento…)',
+    description: 'Sale en la ruta desde su fecha hasta que se marca hecha o se quita.',
+    request: { body: { required: true, ...json(ExtraBody) } },
+    responses: okExtra(z.object({ id: z.string() })),
+  });
+  apiV1.openapi(createExtraRoute, async (c: Ctx) => {
+    const parsed = ExtraBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ success: false, error: 'Bad Request', code: 'PV_PARADA_INVALIDA', message: parsed.error.issues[0]?.message ?? 'Datos no válidos' }, 400);
+    }
+    try {
+      return c.json({ success: true as const, data: await crearParadaExtra(getUsersDb(), scopeOf(c), parsed.data) }, 200);
+    } catch (err) {
+      return respondError(c, err);
+    }
+  });
+
+  for (const [paso, estado, resumen] of [['done', 'hecha', 'Marcar hecha una parada extra'], ['cancel', 'cancelada', 'Quitar una parada extra de la ruta']] as const) {
+    const ruta = createRoute({
+      ...common,
+      method: 'post',
+      path: `/sales-orders/delivery-routes/extras/{id}/${paso}`,
+      summary: resumen,
+      request: { params: ExtraParams },
+      responses: okExtra(z.object({ id: z.string() })),
+    });
+    apiV1.openapi(ruta, async (c: Ctx) => {
+      const id = c.req.param('id');
+      if (!/^\d{1,18}$/.test(id)) return noExtra(c);
+      try {
+        return (await cerrarParadaExtra(getUsersDb(), scopeOf(c), id, estado)) ? c.json({ success: true as const, data: { id } }, 200) : noExtra(c);
+      } catch (err) {
+        return respondError(c, err);
+      }
+    });
+  }
+
+  const locateExtraRoute = createRoute({
+    ...common,
+    method: 'put',
+    path: '/sales-orders/delivery-routes/extras/{id}/location',
+    summary: 'Ubicar una parada extra en el mapa (o quitar el pin con null)',
+    request: { params: ExtraParams, body: { required: true, ...json(UbicacionBody) } },
+    responses: okExtra(z.object({ ubicacion: Coords })),
+  });
+  apiV1.openapi(locateExtraRoute, async (c: Ctx) => {
+    const id = c.req.param('id');
+    const parsed = UbicacionBody.safeParse(await c.req.json().catch(() => null));
+    if (!/^\d{1,18}$/.test(id) || !parsed.success) {
+      return c.json({ success: false, error: 'Bad Request', code: 'PV_UBICACION_INVALIDA', message: 'Ubicación no válida' }, 400);
+    }
+    try {
+      return (await ubicarParadaExtra(getUsersDb(), scopeOf(c), id, parsed.data.ubicacion))
+        ? c.json({ success: true as const, data: { ubicacion: parsed.data.ubicacion } }, 200)
+        : noExtra(c);
     } catch (err) {
       return respondError(c, err);
     }
