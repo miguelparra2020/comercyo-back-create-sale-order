@@ -32,6 +32,9 @@ export const MSG = {
   producto: 'Selecciona un producto',
   productoInvalido: 'El producto seleccionado no es válido',
   productoRepetido: 'Este producto ya está en el pedido',
+  servicioInvalido: 'El servicio seleccionado no es válido',
+  servicioRepetido: 'Este servicio ya está en el pedido',
+  productoOServicio: 'Cada línea lleva un producto o un servicio, no los dos',
   cantidad: 'La cantidad debe ser un número entero mayor que 0',
   cantidadMax: `La cantidad debe ser como máximo ${CANTIDAD_MAX}`,
   precio: 'El precio debe ser un número mayor o igual a 0',
@@ -123,9 +126,15 @@ const dateField = (requiredMessage: string, invalidMessage: string) =>
 // Float-safe "at most 2 decimals" (0.29 * 100 is 28.999999999999996).
 const hasAtMostTwoDecimals = (value: number) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
 
+// 2026-12-29: una línea lleva un producto o un servicio (id_service, de la tabla
+// services). Los servicios no mueven inventario y su precio por defecto es el del servicio.
 const LineaSchema = z.object(
   {
-    id_product: bigintId(MSG.producto, MSG.productoInvalido).openapi({ example: 789 }),
+    id_product: bigintId(MSG.producto, MSG.productoInvalido).nullish().transform((v) => v ?? null).openapi({ example: 789 }),
+    id_service: bigintId(MSG.producto, MSG.servicioInvalido)
+      .nullish()
+      .transform((v) => v ?? null)
+      .openapi({ example: 12, description: 'En vez de id_product: un servicio de la tienda' }),
     cantidad: z
       .number({ error: MSG.cantidad })
       .int(MSG.cantidad)
@@ -139,10 +148,13 @@ const LineaSchema = z.object(
       .refine(hasAtMostTwoDecimals, MSG.precioDecimales)
       .nullish()
       .transform((value) => value ?? null)
-      .openapi({ example: 18000, description: 'Opcional: si se omite, se usa el precio_venta_linea del producto' }),
+      .openapi({ example: 18000, description: 'Opcional: si se omite, se usa el precio_venta_linea del producto o el precio del servicio' }),
   },
   { error: MSG.lineaObjeto }
-);
+).superRefine((l, ctx) => {
+  if (l.id_product === null && l.id_service === null) ctx.addIssue({ code: 'custom', path: ['id_product'], message: MSG.producto });
+  if (l.id_product !== null && l.id_service !== null) ctx.addIssue({ code: 'custom', path: ['id_service'], message: MSG.productoOServicio });
+});
 
 const tipoAjuste = (message: string, description: string) =>
   z.enum(TIPOS_AJUSTE, { error: message }).nullable().openapi({ example: 'porcentaje', description });
@@ -262,7 +274,7 @@ const BODY_NOT_OBJECT = { error: 'El cuerpo de la petición debe ser un objeto J
 type RefineInput = AjustesInput & {
   fecha?: string;
   fecha_entrega?: string;
-  lineas: { id_product?: string }[];
+  lineas: { id_product?: string | null; id_service?: string | null }[];
 };
 
 const refineOrder = (body: RefineInput, ctx: z.RefinementCtx) => {
@@ -272,11 +284,18 @@ const refineOrder = (body: RefineInput, ctx: z.RefinementCtx) => {
   }
   const seen = new Set<string>();
   (Array.isArray(body.lineas) ? body.lineas : []).forEach((linea, index) => {
-    if (typeof linea?.id_product !== 'string') return;
-    if (seen.has(linea.id_product)) {
-      ctx.addIssue({ code: 'custom', path: ['lineas', index, 'id_product'], message: MSG.productoRepetido });
+    const servicio = typeof linea?.id_service === 'string';
+    const id = servicio ? linea.id_service : linea?.id_product;
+    if (typeof id !== 'string') return;
+    const clave = `${servicio ? 's' : 'p'}:${id}`;
+    if (seen.has(clave)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lineas', index, servicio ? 'id_service' : 'id_product'],
+        message: servicio ? MSG.servicioRepetido : MSG.productoRepetido,
+      });
     }
-    seen.add(linea.id_product);
+    seen.add(clave);
   });
   refineAjustes(body, ctx);
 };

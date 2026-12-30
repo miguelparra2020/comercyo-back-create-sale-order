@@ -86,11 +86,17 @@ export const createQuickSale = async (db: Db, scope: Scope, input: QuickSaleBody
     const idOrder = rows[0].id_sales_order as string;
 
     await client.query(
-      `INSERT INTO sales_order_lines (id_sales_order, id_product, cantidad, precio_unitario)
-       SELECT $1::bigint, l.id_product, l.cantidad, l.precio_unitario
-       FROM unnest($2::bigint[], $3::int[], $4::numeric[]) WITH ORDINALITY AS l(id_product, cantidad, precio_unitario, ord)
+      `INSERT INTO sales_order_lines (id_sales_order, id_product, id_service, cantidad, precio_unitario)
+       SELECT $1::bigint, l.id_product, l.id_service, l.cantidad, l.precio_unitario
+       FROM unnest($2::bigint[], $3::bigint[], $4::int[], $5::numeric[]) WITH ORDINALITY AS l(id_product, id_service, cantidad, precio_unitario, ord)
        ORDER BY l.ord`,
-      [idOrder, input.lineas.map((l) => l.id_product), input.lineas.map((l) => l.cantidad), input.lineas.map((l) => l.precio_unitario)]
+      [
+        idOrder,
+        input.lineas.map((l) => l.id_product ?? null),
+        input.lineas.map((l) => l.id_service ?? null),
+        input.lineas.map((l) => l.cantidad),
+        input.lineas.map((l) => l.precio_unitario),
+      ]
     );
 
     // Same path as the buttons: Pendiente -> En preparación -> En camino -> Entregado.
