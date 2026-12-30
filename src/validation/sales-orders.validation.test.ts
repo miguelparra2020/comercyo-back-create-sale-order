@@ -40,6 +40,20 @@ describe('isPositiveBigintId', () => {
 });
 
 describe('OrderBodySchema', () => {
+  it('2026-12-29: una línea puede ser un servicio; no puede ser los dos ni ninguno; no se repite', () => {
+    const ok = OrderBodySchema.parse(body({ lineas: [{ id_service: '12', cantidad: 1 }, { id_product: 790, cantidad: 2 }] }));
+    expect(ok.lineas).toEqual([
+      { id_product: null, id_service: '12', cantidad: 1, precio_unitario: null },
+      { id_product: '790', id_service: null, cantidad: 2, precio_unitario: null },
+    ]);
+    expect(firstMessage(body({ lineas: [{ id_service: 12, id_product: 1, cantidad: 1 }] }))).toBe('Línea 1: Cada línea lleva un producto o un servicio, no los dos');
+    expect(firstMessage(body({ lineas: [{ cantidad: 1 }] }))).toBe('Línea 1: Selecciona un producto');
+    expect(firstMessage(body({ lineas: [{ id_service: 12, cantidad: 1 }, { id_service: '12', cantidad: 1 }] }))).toBe('Línea 2: Este servicio ya está en el pedido');
+    // Un producto y un servicio con el mismo número no chocan.
+    expect(firstMessage(body({ lineas: [{ id_service: 12, cantidad: 1 }, { id_product: 12, cantidad: 1 }] }))).toBeNull();
+  });
+
+
   it('normaliza ids a string canónico, notas por defecto y precio opcional -> null', () => {
     const parsed = OrderBodySchema.parse(
       body({ id_customer: '005', lineas: [{ id_product: '0789', cantidad: 1 }, { id_product: 790, cantidad: 3, precio_unitario: 0 }] })
@@ -50,8 +64,8 @@ describe('OrderBodySchema', () => {
       fecha_entrega: '2026-10-18',
       notas: '',
       lineas: [
-        { id_product: '789', cantidad: 1, precio_unitario: null },
-        { id_product: '790', cantidad: 3, precio_unitario: 0 },
+        { id_product: '789', id_service: null, cantidad: 1, precio_unitario: null },
+        { id_product: '790', id_service: null, cantidad: 3, precio_unitario: 0 },
       ],
       // POST sin ajustes: quedan en null / 0
       descuento_tipo: null,

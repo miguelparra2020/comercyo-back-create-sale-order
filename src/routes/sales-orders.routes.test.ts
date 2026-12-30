@@ -300,7 +300,7 @@ describe('POST /sales-orders', () => {
     // sin ajustes en el body -> null / 0
     expect(insert.params).toEqual([ID_OWN_PROJECT, '5', '2026-10-15', '2026-10-18', 'Entregar en portería', ID_USER, null, 0, null, 0, 0, null, null, null, 'contado', null]);
     // id_product normalizado a string; sin precio -> null (la BD usa precio_venta_linea)
-    expect(db.find(P.insertLines)!.params).toEqual([ORDER_ID, ['789', '790'], [2, 1], [18000, null]]);
+    expect(db.find(P.insertLines)!.params).toEqual([ORDER_ID, ['789', '790'], [null, null], [2, 1], [18000, null]]);
     expect(db.find(P.insertLines)!.sql).toMatch(/WITH ORDINALITY[\s\S]*ORDER BY l\.ord/);
 
     const body = await res.json();
@@ -550,7 +550,7 @@ describe('PUT /sales-orders/:id', () => {
     expect(db.find(P.updateHeader)!.params).toEqual(['5', '2026-10-15', '2026-10-18', 'ajustado', ID_USER, ORDER_ID, ID_OWN_PROJECT]);
     expect(db.find(P.updateHeader)!.sql).not.toMatch(/estado/);
     expect(db.find(P.deleteLines)!.params).toEqual([ORDER_ID]);
-    expect(db.find(P.insertLines)!.params).toEqual([ORDER_ID, ['789', '790'], [2, 1], [18000, null]]);
+    expect(db.find(P.insertLines)!.params).toEqual([ORDER_ID, ['789', '790'], [null, null], [2, 1], [18000, null]]);
   });
 
   it('fuera de Pendiente/En preparación -> 409 PV_PEDIDO_NO_EDITABLE y ROLLBACK', async () => {

@@ -425,13 +425,14 @@ export const listSalesOrders = async (db: Db, id_own_project: number, query: Lis
 // product's precio_venta_linea. WITH ORDINALITY keeps the request's line order.
 const insertLines = (client: Queryable, id: string, lineas: OrderLineInput[]) =>
   client.query(
-    `INSERT INTO sales_order_lines (id_sales_order, id_product, cantidad, precio_unitario)
-     SELECT $1::bigint, l.id_product, l.cantidad, l.precio_unitario
-     FROM unnest($2::bigint[], $3::int[], $4::numeric[]) WITH ORDINALITY AS l(id_product, cantidad, precio_unitario, ord)
+    `INSERT INTO sales_order_lines (id_sales_order, id_product, id_service, cantidad, precio_unitario)
+     SELECT $1::bigint, l.id_product, l.id_service, l.cantidad, l.precio_unitario
+     FROM unnest($2::bigint[], $3::bigint[], $4::int[], $5::numeric[]) WITH ORDINALITY AS l(id_product, id_service, cantidad, precio_unitario, ord)
      ORDER BY l.ord`,
     [
       id,
-      lineas.map((l) => l.id_product),
+      lineas.map((l) => l.id_product ?? null),
+      lineas.map((l) => l.id_service ?? null),
       lineas.map((l) => l.cantidad),
       lineas.map((l) => l.precio_unitario),
     ]
